@@ -11,12 +11,10 @@ import time
 import uuid
 import joblib
 import numpy as np
-from typing import Optional
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from langsmith import Client as LangSmithClient
-from langsmith.run_helpers import traceable
 from openai import AzureOpenAI
 import logging
 
@@ -65,43 +63,44 @@ prediction_stats = {
     "predictions": [],
 }
 
-# ── SCHEMAS ──────────────────────────────────────────────────
+# ── ENCODING MAPS ────────────────────────────────────────────
 AIRLINE_MAP = {
     "SpiceJet": 0, "AirAsia": 1, "Vistara": 2,
-    "GO_FIRST": 3, "Indigo": 4, "Air_India": 5
+    "GO_FIRST": 3, "Indigo": 4, "Air_India": 5,
 }
 CITY_MAP = {
     "Delhi": 0, "Mumbai": 1, "Bangalore": 2,
-    "Kolkata": 3, "Hyderabad": 4, "Chennai": 5
+    "Kolkata": 3, "Hyderabad": 4, "Chennai": 5,
 }
 TIME_MAP = {
     "Early_Morning": 0, "Morning": 1, "Afternoon": 2,
-    "Evening": 3, "Night": 4, "Late_Night": 5
+    "Evening": 3, "Night": 4, "Late_Night": 5,
 }
 STOPS_MAP = {"zero": 0, "one": 1, "two_or_more": 2}
-CLASS_MAP  = {"Economy": 0, "Business": 1}
+CLASS_MAP = {"Economy": 0, "Business": 1}
 
 
+# ── SCHEMAS ──────────────────────────────────────────────────
 class FlightRequest(BaseModel):
-    airline:          str = Field(..., example="Vistara")
-    source_city:      str = Field(..., example="Delhi")
+    airline: str = Field(..., example="Vistara")
+    source_city: str = Field(..., example="Delhi")
     destination_city: str = Field(..., example="Mumbai")
-    departure_time:   str = Field(..., example="Morning")
-    arrival_time:     str = Field(..., example="Afternoon")
-    stops:            str = Field(..., example="zero")
-    travel_class:     str = Field(..., example="Economy")
-    duration:         float = Field(..., example=2.5, description="Flight duration in hours")
-    days_left:        int   = Field(..., example=15,  description="Days until departure")
+    departure_time: str = Field(..., example="Morning")
+    arrival_time: str = Field(..., example="Afternoon")
+    stops: str = Field(..., example="zero")
+    travel_class: str = Field(..., example="Economy")
+    duration: float = Field(..., example=2.5)
+    days_left: int = Field(..., example=15)
 
 
 class FlightResponse(BaseModel):
-    prediction_id:        str
-    predicted_price_inr:  float
-    price_band_low:       float
-    price_band_high:      float
-    price_category:       str
-    model_version:        str
-    latency_ms:           float
+    prediction_id: str
+    predicted_price_inr: float
+    price_band_low: float
+    price_band_high: float
+    price_category: str
+    model_version: str
+    latency_ms: float
 
 
 class QueryRequest(BaseModel):
@@ -110,13 +109,13 @@ class QueryRequest(BaseModel):
 
 class QueryResponse(BaseModel):
     question: str
-    answer:   str
-    run_id:   str
+    answer: str
+    run_id: str
 
 
 class HealthResponse(BaseModel):
-    status:        str
-    model_loaded:  bool
+    status: str
+    model_loaded: bool
     model_version: str
 
 
@@ -136,9 +135,12 @@ def encode_request(req: FlightRequest) -> np.ndarray:
 
 
 def price_category(price: float) -> str:
-    if price < 5000:   return "budget"
-    if price < 15000:  return "mid-range"
-    if price < 30000:  return "premium"
+    if price < 5000:
+        return "budget"
+    if price < 15000:
+        return "mid-range"
+    if price < 30000:
+        return "premium"
     return "luxury"
 
 
@@ -172,17 +174,14 @@ def health():
 @app.get("/metrics")
 def metrics():
     total = prediction_stats["total_requests"]
-    avg_latency = (
-        prediction_stats["total_latency_ms"] / total
-        if total > 0 else 0
-    )
+    avg_latency = prediction_stats["total_latency_ms"] / total if total > 0 else 0
     recent = prediction_stats["predictions"][-10:]
     avg_price = np.mean(recent) if recent else 0
     return {
-        "total_requests":    total,
-        "avg_latency_ms":    round(avg_latency, 2),
+        "total_requests": total,
+        "avg_latency_ms": round(avg_latency, 2),
         "avg_predicted_price": round(float(avg_price), 2),
-        "model_version":     MODEL_VERSION,
+        "model_version": MODEL_VERSION,
     }
 
 
@@ -191,14 +190,13 @@ def predict(req: FlightRequest):
     if model is None:
         raise HTTPException(status_code=503, detail="Model not loaded")
 
-    start      = time.time()
-    run_id     = str(uuid.uuid4())
-    features   = encode_request(req)
-    price      = float(model.predict(features)[0])
+    start = time.time()
+    run_id = str(uuid.uuid4())
+    features = encode_request(req)
+    price = float(model.predict(features)[0])
     latency_ms = (time.time() - start) * 1000
 
-    # Update stats
-    prediction_stats["total_requests"]  += 1
+    prediction_stats["total_requests"] += 1
     prediction_stats["total_latency_ms"] += latency_ms
     prediction_stats["predictions"].append(price)
     if len(prediction_stats["predictions"]) > 1000:
@@ -214,7 +212,6 @@ def predict(req: FlightRequest):
         latency_ms=round(latency_ms, 2),
     )
 
-    # Log to LangSmith
     log_to_langsmith(
         run_id=run_id,
         name="flight-price-prediction",
@@ -238,27 +235,24 @@ def query(req: QueryRequest):
         raise HTTPException(status_code=503, detail="Azure OpenAI not configured")
 
     run_id = str(uuid.uuid4())
-
-    # Build context from recent prediction stats
     recent = prediction_stats["predictions"][-100:]
     avg_price = round(float(np.mean(recent)), 2) if recent else "N/A"
-    context = f"""
-Recent prediction statistics:
-- Total predictions served: {prediction_stats['total_requests']}
-- Average predicted price (last 100): INR {avg_price}
-- Model version: {MODEL_VERSION}
-
-Supported routes: Delhi, Mumbai, Bangalore, Kolkata, Hyderabad, Chennai
-Supported airlines: SpiceJet, AirAsia, Vistara, GO_FIRST, Indigo, Air India
-Travel classes: Economy, Business
-Stops: zero (non-stop), one, two_or_more
-"""
+    context = (
+        f"Recent prediction statistics:\n"
+        f"- Total predictions served: {prediction_stats['total_requests']}\n"
+        f"- Average predicted price (last 100): INR {avg_price}\n"
+        f"- Model version: {MODEL_VERSION}\n"
+        f"Supported routes: Delhi, Mumbai, Bangalore, Kolkata, Hyderabad, Chennai\n"
+        f"Supported airlines: SpiceJet, AirAsia, Vistara, GO_FIRST, Indigo, Air India\n"
+        f"Travel classes: Economy, Business\n"
+        f"Stops: zero (non-stop), one, two_or_more"
+    )
 
     response = openai_client.chat.completions.create(
         model="gpt-4",
         messages=[
             {"role": "system", "content": SYSTEM_PROMPT},
-            {"role": "user",   "content": f"Context:\n{context}\n\nQuestion: {req.question}"},
+            {"role": "user", "content": f"Context:\n{context}\n\nQuestion: {req.question}"},
         ],
         temperature=0.1,
         max_tokens=300,

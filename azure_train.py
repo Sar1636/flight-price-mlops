@@ -9,23 +9,18 @@ Requires environment variables:
 """
 
 import os
-import sys
-from azure.ai.ml import MLClient, command, Input
-from azure.ai.ml.entities import (
-    AmlCompute, Data, Environment, Model, ManagedOnlineEndpoint,
-    ManagedOnlineDeployment, CodeConfiguration
-)
+from azure.ai.ml import MLClient, command
+from azure.ai.ml.entities import AmlCompute, Data, Model
 from azure.ai.ml.constants import AssetTypes
 from azure.identity import DefaultAzureCredential
 
-
 # ── CONFIG ───────────────────────────────────────────────────
 SUBSCRIPTION_ID = os.environ["AZURE_SUBSCRIPTION_ID"]
-RESOURCE_GROUP  = os.environ.get("AZURE_RESOURCE_GROUP", "flight-mlops-rg")
-WORKSPACE       = os.environ.get("AZURE_ML_WORKSPACE",   "flight-mlops-ws")
-COMPUTE_NAME    = "cpu-cluster"
+RESOURCE_GROUP = os.environ.get("AZURE_RESOURCE_GROUP", "flight-mlops-rg")
+WORKSPACE = os.environ.get("AZURE_ML_WORKSPACE", "flight-mlops-ws")
+COMPUTE_NAME = "cpu-cluster"
 EXPERIMENT_NAME = "flight-price-prediction"
-MODEL_NAME      = "flight-price-model"
+MODEL_NAME = "flight-price-model"
 
 
 def get_client() -> MLClient:
@@ -70,7 +65,7 @@ def register_dataset(ml_client: MLClient) -> str:
         print("Dataset registered.")
     except Exception as e:
         print(f"Dataset may already exist: {e}")
-    return f"azureml:flight-price-dataset:1"
+    return "azureml:flight-price-dataset:1"
 
 
 def submit_training(ml_client: MLClient) -> str:
@@ -91,8 +86,6 @@ def submit_training(ml_client: MLClient) -> str:
     returned_job = ml_client.jobs.create_or_update(job)
     print(f"Job submitted: {returned_job.name}")
     print(f"Job URL: {returned_job.studio_url}")
-
-    # Stream logs
     ml_client.jobs.stream(returned_job.name)
     print(f"Job completed: {returned_job.name}")
     return returned_job.name
@@ -107,8 +100,8 @@ def register_model(ml_client: MLClient, job_name: str) -> str:
         description="Gradient Boosting Regressor for flight price prediction",
         tags={
             "framework": "scikit-learn",
-            "task":      "regression",
-            "dataset":   "ease-my-trip",
+            "task": "regression",
+            "dataset": "ease-my-trip",
         },
     )
     registered = ml_client.models.create_or_update(model)
