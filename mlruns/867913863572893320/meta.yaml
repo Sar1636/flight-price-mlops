@@ -1,0 +1,6 @@
+artifact_location: file:///D:/flight-price-mlops/mlruns/867913863572893320
+creation_time: 1775046862124
+experiment_id: '867913863572893320'
+last_update_time: 1775046862124
+lifecycle_stage: active
+name: flight-price-prediction

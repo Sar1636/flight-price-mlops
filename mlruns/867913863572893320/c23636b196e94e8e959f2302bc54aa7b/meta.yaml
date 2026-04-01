@@ -1,0 +1,15 @@
+artifact_uri: file:///D:/flight-price-mlops/mlruns/867913863572893320/c23636b196e94e8e959f2302bc54aa7b/artifacts
+end_time: 1775047174162
+entry_point_name: ''
+experiment_id: '867913863572893320'
+lifecycle_stage: active
+run_id: c23636b196e94e8e959f2302bc54aa7b
+run_name: carefree-auk-84
+run_uuid: c23636b196e94e8e959f2302bc54aa7b
+source_name: ''
+source_type: 4
+source_version: ''
+start_time: 1775047105911
+status: 3
+tags: []
+user_id: tshel

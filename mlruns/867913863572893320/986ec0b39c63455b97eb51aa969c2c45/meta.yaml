@@ -1,0 +1,15 @@
+artifact_uri: file:///D:/flight-price-mlops/mlruns/867913863572893320/986ec0b39c63455b97eb51aa969c2c45/artifacts
+end_time: 1775046862426
+entry_point_name: ''
+experiment_id: '867913863572893320'
+lifecycle_stage: active
+run_id: 986ec0b39c63455b97eb51aa969c2c45
+run_name: valuable-lamb-182
+run_uuid: 986ec0b39c63455b97eb51aa969c2c45
+source_name: ''
+source_type: 4
+source_version: ''
+start_time: 1775046862373
+status: 4
+tags: []
+user_id: tshel
