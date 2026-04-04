@@ -14,7 +14,6 @@ from azure.ai.ml.entities import AmlCompute, Data, Model
 from azure.ai.ml.constants import AssetTypes
 from azure.identity import DefaultAzureCredential
 
-# ── CONFIG ───────────────────────────────────────────────────
 SUBSCRIPTION_ID = os.environ["AZURE_SUBSCRIPTION_ID"]
 RESOURCE_GROUP = os.environ.get("AZURE_RESOURCE_GROUP", "flight-mlops-rg")
 WORKSPACE = os.environ.get("AZURE_ML_WORKSPACE", "flight-mlops-ws")
@@ -23,7 +22,7 @@ EXPERIMENT_NAME = "flight-price-prediction"
 MODEL_NAME = "flight-price-model"
 
 
-def get_client() -> MLClient:
+def get_client():
     return MLClient(
         DefaultAzureCredential(),
         subscription_id=SUBSCRIPTION_ID,
@@ -32,8 +31,7 @@ def get_client() -> MLClient:
     )
 
 
-def ensure_compute(ml_client: MLClient):
-    """Create compute cluster if it does not exist."""
+def ensure_compute(ml_client):
     try:
         ml_client.compute.get(COMPUTE_NAME)
         print(f"Compute '{COMPUTE_NAME}' already exists.")
@@ -51,8 +49,7 @@ def ensure_compute(ml_client: MLClient):
         print("Compute cluster created.")
 
 
-def register_dataset(ml_client: MLClient) -> str:
-    """Register the flight dataset as an Azure ML data asset."""
+def register_dataset(ml_client):
     data_asset = Data(
         path="data/Clean_Dataset.csv",
         type=AssetTypes.URI_FILE,
@@ -68,8 +65,7 @@ def register_dataset(ml_client: MLClient) -> str:
     return "azureml:flight-price-dataset:1"
 
 
-def submit_training(ml_client: MLClient) -> str:
-    """Submit training job to Azure ML."""
+def submit_training(ml_client):
     job = command(
         code=".",
         command="python train.py",
@@ -91,8 +87,7 @@ def submit_training(ml_client: MLClient) -> str:
     return returned_job.name
 
 
-def register_model(ml_client: MLClient, job_name: str) -> str:
-    """Register trained model in Azure ML model registry."""
+def register_model(ml_client, job_name):
     model = Model(
         path=f"azureml://jobs/{job_name}/outputs/artifacts/paths/model/",
         name=MODEL_NAME,

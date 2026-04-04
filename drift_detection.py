@@ -19,13 +19,12 @@ from datetime import datetime
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-# ── CONFIG ───────────────────────────────────────────────────
-KS_THRESHOLD = 0.1   # Kolmogorov-Smirnov statistic threshold
-PSI_THRESHOLD = 0.2  # Population Stability Index threshold
+KS_THRESHOLD = 0.1
+PSI_THRESHOLD = 0.2
 FEATURES = ["duration", "days_left"]
 
 
-def kolmogorov_smirnov_test(reference: np.ndarray, current: np.ndarray) -> dict:
+def kolmogorov_smirnov_test(reference, current):
     """
     Kolmogorov-Smirnov test compares two distributions.
     Statistic > KS_THRESHOLD indicates significant drift.
@@ -38,14 +37,10 @@ def kolmogorov_smirnov_test(reference: np.ndarray, current: np.ndarray) -> dict:
     }
 
 
-def population_stability_index(
-    reference: np.ndarray, current: np.ndarray, bins: int = 10
-) -> float:
+def population_stability_index(reference, current, bins=10):
     """
-    Population Stability Index measures how much a distribution has shifted.
-    PSI < 0.1:  no significant change
-    PSI 0.1-0.2: moderate change, monitor
-    PSI > 0.2:  significant change, investigate / retrain
+    Population Stability Index measures distribution shift.
+    PSI < 0.1: stable. 0.1-0.2: monitor. > 0.2: retrain.
     """
     ref_counts, bin_edges = np.histogram(reference, bins=bins)
     cur_counts, _ = np.histogram(current, bins=bin_edges)
@@ -57,8 +52,7 @@ def population_stability_index(
     return round(float(psi), 4)
 
 
-def check_drift(reference_df: pd.DataFrame, current_df: pd.DataFrame) -> dict:
-    """Run drift checks across all monitored features."""
+def check_drift(reference_df, current_df):
     results = {
         "timestamp": datetime.utcnow().isoformat(),
         "features": {},
@@ -90,20 +84,19 @@ def check_drift(reference_df: pd.DataFrame, current_df: pd.DataFrame) -> dict:
         if feature_drifted:
             results["overall_drift"] = True
             logger.warning(
-                f"DRIFT DETECTED in '{feature}': "
-                f"KS={ks_result['statistic']}, PSI={psi}"
+                "DRIFT DETECTED in '%s': KS=%.4f, PSI=%.4f",
+                feature, ks_result["statistic"], psi,
             )
         else:
             logger.info(
-                f"No drift in '{feature}': "
-                f"KS={ks_result['statistic']}, PSI={psi}"
+                "No drift in '%s': KS=%.4f, PSI=%.4f",
+                feature, ks_result["statistic"], psi,
             )
 
     return results
 
 
-def trigger_retraining_alert(drift_results: dict):
-    """Log drift alert and write alert file for CI/CD to pick up."""
+def trigger_retraining_alert(drift_results):
     alert = {
         "alert_type": "MODEL_DRIFT_DETECTED",
         "timestamp": drift_results["timestamp"],
@@ -113,12 +106,12 @@ def trigger_retraining_alert(drift_results: dict):
         "action": "TRIGGER_RETRAINING",
         "details": drift_results,
     }
-    logger.warning(f"ALERT: {json.dumps(alert, indent=2)}")
+    logger.warning("ALERT: %s", json.dumps(alert, indent=2))
 
     with open("drift_alert.json", "w") as f:
         json.dump(alert, f, indent=2)
 
-    print("::warning::Model drift detected — retraining recommended")
+    print("::warning::Model drift detected - retraining recommended")
 
 
 def main():
@@ -130,27 +123,26 @@ def main():
     reference_df = pd.read_csv(ref_path)
     current_df = pd.read_csv(cur_path)
 
-    # Simulate current vs reference split for demo
     split_idx = int(len(reference_df) * 0.8)
     reference_df = reference_df.iloc[:split_idx]
     current_df = current_df.iloc[split_idx:]
 
-    logger.info(f"Reference samples: {len(reference_df):,}")
-    logger.info(f"Current samples:   {len(current_df):,}")
+    logger.info("Reference samples: %d", len(reference_df))
+    logger.info("Current samples:   %d", len(current_df))
 
     drift_results = check_drift(reference_df, current_df)
 
     report_path = "drift_report.json"
     with open(report_path, "w") as f:
         json.dump(drift_results, f, indent=2)
-    logger.info(f"Drift report saved to {report_path}")
+    logger.info("Drift report saved to %s", report_path)
 
     if drift_results["overall_drift"]:
         trigger_retraining_alert(drift_results)
         return 1
-    else:
-        logger.info("No significant drift detected. Model is stable.")
-        return 0
+
+    logger.info("No significant drift detected. Model is stable.")
+    return 0
 
 
 if __name__ == "__main__":

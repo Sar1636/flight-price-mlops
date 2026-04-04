@@ -15,7 +15,6 @@ from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import LabelEncoder
 
-# ── CONSTANTS ────────────────────────────────────────────────
 FEATURES = [
     "airline", "source_city", "destination_city",
     "departure_time", "arrival_time", "stops",
@@ -30,8 +29,7 @@ MODEL_DIR = "model"
 DATA_PATH = os.environ.get("DATA_PATH", "data/Clean_Dataset.csv")
 
 
-# ── PREPROCESSING ─────────────────────────────────────────────
-def preprocess(df: pd.DataFrame) -> pd.DataFrame:
+def preprocess(df):
     df = df.copy()
     le = LabelEncoder()
     for col in CATEGORICAL:
@@ -42,7 +40,6 @@ def preprocess(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
-# ── TRAINING ─────────────────────────────────────────────────
 def train():
     mlflow.set_experiment("flight-price-prediction")
 
