@@ -52,6 +52,7 @@ flight-price-mlops/
 ├── data/
 │   └── download_data.py          # Kaggle dataset download
 ├── train.py                      # Local training with MLflow
+├── app.py                        # FastAPI inference + RAG endpoints
 ├── azure_train.py                # Azure ML training submission
 ├── drift_detection.py            # Feature + prediction drift monitoring
 ├── api/
