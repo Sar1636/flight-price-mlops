@@ -7,17 +7,17 @@
 
 ## What This Project Demonstrates
 
-| Capability                                     | Implementation                                                           |
-| ---------------------------------------------- | ------------------------------------------------------------------------ |
-| Model training at scale                        | Azure ML pipeline + MLflow experiment tracking                           |
-| Model registry & versioning                    | Azure ML Model Registry with performance tags                            |
-| Infrastructure as Code                         | Terraform — all Azure resources provisioned reproducibly                 |
-| Continuous Integration / Continuous Deployment | GitHub Actions — train → build → deploy → smoke test                     |
-| Container orchestration                        | Azure Kubernetes Service with Horizontal Pod Autoscaler                  |
-| Production observability                       | LangSmith traces + Azure Monitor                                         |
-| Drift detection                                | Kolmogorov-Smirnov test + Population Stability Index, weekly             |
-| Generative AI layer                            | Azure OpenAI Retrieval-Augmented Generation for natural language queries |
-| Zero-downtime deployment                       | Rolling updates with automatic rollback on failure                       |
+| Capability | Implementation |
+|---|---|
+| Model training at scale | Azure ML pipeline + MLflow experiment tracking |
+| Model registry & versioning | Azure ML Model Registry with performance tags |
+| Infrastructure as Code | Terraform — all Azure resources provisioned reproducibly |
+| Continuous Integration / Continuous Deployment | GitHub Actions — train → build → deploy → smoke test |
+| Container orchestration | Azure Kubernetes Service with Horizontal Pod Autoscaler |
+| Production observability | LangSmith traces + Azure Monitor |
+| Drift detection | Kolmogorov-Smirnov test + Population Stability Index, weekly |
+| Generative AI layer | Azure OpenAI Retrieval-Augmented Generation for natural language queries |
+| Zero-downtime deployment | Rolling updates with automatic rollback on failure |
 
 ---
 
@@ -73,7 +73,6 @@ flight-price-mlops/
 ## Quick Start
 
 ### 1. Provision Infrastructure
-
 ```bash
 cd infra
 terraform init
@@ -82,7 +81,6 @@ terraform apply
 ```
 
 ### 2. Download Data
-
 ```bash
 export KAGGLE_USERNAME=your_username
 export KAGGLE_KEY=your_key
@@ -90,7 +88,6 @@ python data/download_data.py
 ```
 
 ### 3. Train Locally
-
 ```bash
 pip install scikit-learn mlflow joblib numpy pandas
 python train.py
@@ -98,14 +95,12 @@ python train.py
 ```
 
 ### 4. Train on Azure ML
-
 ```bash
 export AZURE_SUBSCRIPTION_ID=your_sub_id
 python azure_train.py
 ```
 
 ### 5. Run API Locally
-
 ```bash
 cd api
 pip install -r requirements.txt
@@ -115,7 +110,6 @@ uvicorn app:app --reload
 ```
 
 ### 6. Deploy to AKS
-
 ```bash
 # Set GitHub secrets (see below), then push to main
 git push origin main
@@ -126,20 +120,19 @@ git push origin main
 
 ## GitHub Secrets Required
 
-| Secret                  | Description                                            |
-| ----------------------- | ------------------------------------------------------ |
-| `AZURE_CREDENTIALS`     | Service principal JSON from `az ad sp create-for-rbac` |
-| `AZURE_SUBSCRIPTION_ID` | Azure subscription ID                                  |
-| `LANGSMITH_API_KEY`     | LangSmith API key from smith.langchain.com             |
-| `AZURE_OPENAI_ENDPOINT` | Azure OpenAI endpoint URL                              |
-| `AZURE_OPENAI_KEY`      | Azure OpenAI API key                                   |
+| Secret | Description |
+|---|---|
+| `AZURE_CREDENTIALS` | Service principal JSON from `az ad sp create-for-rbac` |
+| `AZURE_SUBSCRIPTION_ID` | Azure subscription ID |
+| `LANGSMITH_API_KEY` | LangSmith API key from smith.langchain.com |
+| `AZURE_OPENAI_ENDPOINT` | Azure OpenAI endpoint URL |
+| `AZURE_OPENAI_KEY` | Azure OpenAI API key |
 
 ---
 
 ## API Endpoints
 
 ### POST /predict
-
 ```json
 Request:
 {
@@ -167,7 +160,6 @@ Response:
 ```
 
 ### POST /query (Azure OpenAI RAG)
-
 ```json
 Request:
 {"question": "Which airline is cheapest for Delhi to Mumbai?"}
@@ -177,38 +169,31 @@ Response:
 ```
 
 ### GET /health
-
 ```json
-{ "status": "healthy", "model_loaded": true, "model_version": "1.0.0" }
+{"status": "healthy", "model_loaded": true, "model_version": "1.0.0"}
 ```
 
 ### GET /metrics
-
 ```json
-{
-  "total_requests": 1024,
-  "avg_latency_ms": 14.2,
-  "avg_predicted_price": 9821.4
-}
+{"total_requests": 1024, "avg_latency_ms": 14.2, "avg_predicted_price": 9821.40}
 ```
 
 ---
 
 ## CI/CD Pipeline
 
-| Trigger                             | Action                              |
-| ----------------------------------- | ----------------------------------- |
-| Push to `main`                      | Lint → Build → Deploy → Smoke test  |
-| Weekly cron (Monday 2am)            | Retrain → Register → Build → Deploy |
-| Commit message contains `[retrain]` | Force retraining                    |
-| Deployment failure                  | Automatic rollback                  |
+| Trigger | Action |
+|---|---|
+| Push to `main` | Lint → Build → Deploy → Smoke test |
+| Weekly cron (Monday 2am) | Retrain → Register → Build → Deploy |
+| Commit message contains `[retrain]` | Force retraining |
+| Deployment failure | Automatic rollback |
 
 ---
 
 ## Drift Detection
 
 Run weekly:
-
 ```bash
 python drift_detection.py
 ```
@@ -217,3 +202,9 @@ Checks Kolmogorov-Smirnov statistic and Population Stability Index on `duration`
 Writes `drift_report.json` and triggers retraining alert if drift exceeds thresholds.
 
 ---
+
+## Interview Talking Points
+
+- **Why this project?** Travel domain is directly relevant to FCTG. Flight price prediction demonstrates regression, feature engineering, and production ML in a business context.
+- **What makes it production-grade?** Terraform infrastructure, CI/CD with rollback, Horizontal Pod Autoscaler, health checks, LangSmith observability, drift detection.
+- **What would you add next?** XGBoost / LightGBM comparison in MLflow, A/B testing between model versions, Temporal Fusion Transformer for time-series demand forecasting.

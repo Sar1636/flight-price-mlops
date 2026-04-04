@@ -1,0 +1,15 @@
+artifact_uri: file:///D:/flight-price-mlops/mlruns/867913863572893320/dd89dc4ee3104beda2b3d25336cf0a99/artifacts
+end_time: 1775316572890
+entry_point_name: ''
+experiment_id: '867913863572893320'
+lifecycle_stage: active
+run_id: dd89dc4ee3104beda2b3d25336cf0a99
+run_name: orderly-calf-178
+run_uuid: dd89dc4ee3104beda2b3d25336cf0a99
+source_name: ''
+source_type: 4
+source_version: ''
+start_time: 1775316506465
+status: 3
+tags: []
+user_id: tshel

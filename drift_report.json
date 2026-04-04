@@ -1,0 +1,8 @@
+{
+  "timestamp": "2026-04-04T15:32:08.664386",
+  "features": {
+    "duration": {
+      "ks_statistic": 0.2052,
+      "ks_p_value": 0.0,
+      "psi": 0.223,
+      "drifted": 
