@@ -1,3 +1,203 @@
+# name: Flight Price MLOps — CI/CD Pipeline
+
+# on:
+#   push:
+#     branches: [main]
+#   pull_request:
+#     branches: [main]
+#   schedule:
+#     # Weekly retraining every Monday at 2am UTC
+#     - cron: '0 2 * * 1'
+#   workflow_dispatch:
+#     inputs:
+#       force_retrain:
+#         description: 'Force model retraining'
+#         type: boolean
+#         default: false
+
+# env:
+#   PYTHON_VERSION: '3.10'
+#   ACR_NAME: flightmlopsacr
+#   AKS_NAME: flightmlops-aks
+#   RG_NAME:  flightmlops-rg
+#   IMAGE_NAME: flight-price-api
+#   ML_WORKSPACE: flightmlops-ws
+
+# jobs:
+#   # ── JOB 1: LINT & TEST ─────────────────────────────────────
+#   test:
+#     name: Lint & Unit Tests
+#     runs-on: ubuntu-latest
+#     steps:
+#     - uses: actions/checkout@v4
+
+#     - name: Set up Python
+#       uses: actions/setup-python@v5
+#       with:
+#         python-version: ${{ env.PYTHON_VERSION }}
+#         cache: pip
+
+#     - name: Install dev dependencies
+#       run: |
+#         pip install flake8 pytest pytest-cov
+#         pip install -r api/requirements.txt
+#         pip install scikit-learn joblib numpy pandas
+
+#     - name: Lint with flake8
+#       run: |
+#         flake8 . --count --select=E9,F63,F7,F82 --show-source --statistics
+#         flake8 . --count --max-complexity=10 --max-line-length=120 --statistics
+
+#     - name: Run unit tests
+#       run: pytest tests/ -v --cov=. --cov-report=xml || echo "No tests yet"
+
+#   # ── JOB 2: TRAIN ON AZURE ML ───────────────────────────────
+#   train:
+#     name: Train & Register Model
+#     runs-on: ubuntu-latest
+#     needs: test
+#     if: |
+#       github.ref == 'refs/heads/main' &&
+#       (github.event_name == 'schedule' ||
+#        github.event_name == 'workflow_dispatch' ||
+#        contains(github.event.head_commit.message, '[retrain]'))
+#     outputs:
+#       model_version: ${{ steps.register.outputs.model_version }}
+
+#     steps:
+#     - uses: actions/checkout@v4
+
+#     - name: Set up Python
+#       uses: actions/setup-python@v5
+#       with:
+#         python-version: ${{ env.PYTHON_VERSION }}
+#         cache: pip
+
+#     - name: Install Azure ML dependencies
+#       run: pip install azure-ai-ml azure-identity mlflow scikit-learn joblib numpy pandas
+
+#     - name: Azure login
+#       uses: azure/login@v1
+#       with:
+#         creds: ${{ secrets.AZURE_CREDENTIALS }}
+
+#     - name: Submit training job to Azure ML
+#       id: register
+#       run: |
+#         python azure_train.py
+#         echo "model_version=1" >> $GITHUB_OUTPUT
+#       env:
+#         AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+#         AZURE_RESOURCE_GROUP:  ${{ env.RG_NAME }}
+#         AZURE_ML_WORKSPACE:    ${{ env.ML_WORKSPACE }}
+
+#   # ── JOB 3: BUILD & PUSH DOCKER IMAGE ──────────────────────
+#   build:
+#     name: Build & Push Docker Image
+#     runs-on: ubuntu-latest
+#     needs: test
+#     if: github.ref == 'refs/heads/main'
+#     outputs:
+#       image_tag: ${{ steps.meta.outputs.image_tag }}
+
+#     steps:
+#     - uses: actions/checkout@v4
+
+#     - name: Azure login
+#       uses: azure/login@v1
+#       with:
+#         creds: ${{ secrets.AZURE_CREDENTIALS }}
+
+#     - name: Login to Azure Container Registry
+#       run: az acr login --name ${{ env.ACR_NAME }}
+
+#     - name: Set image tag
+#       id: meta
+#       run: |
+#         TAG=${{ github.sha }}
+#         echo "image_tag=$TAG" >> $GITHUB_OUTPUT
+#         echo "Image tag: $TAG"
+
+#     - name: Build Docker image
+#       run: |
+#         docker build \
+#           -t ${{ env.ACR_NAME }}.azurecr.io/${{ env.IMAGE_NAME }}:${{ steps.meta.outputs.image_tag }} \
+#           -t ${{ env.ACR_NAME }}.azurecr.io/${{ env.IMAGE_NAME }}:latest \
+#           ./api
+
+#     - name: Push Docker image
+#       run: |
+#         docker push ${{ env.ACR_NAME }}.azurecr.io/${{ env.IMAGE_NAME }}:${{ steps.meta.outputs.image_tag }}
+#         docker push ${{ env.ACR_NAME }}.azurecr.io/${{ env.IMAGE_NAME }}:latest
+
+#   # ── JOB 4: DEPLOY TO AKS ──────────────────────────────────
+#   deploy:
+#     name: Deploy to AKS
+#     runs-on: ubuntu-latest
+#     needs: [build]
+#     if: github.ref == 'refs/heads/main'
+#     environment: production
+
+#     steps:
+#     - uses: actions/checkout@v4
+
+#     - name: Azure login
+#       uses: azure/login@v1
+#       with:
+#         creds: ${{ secrets.AZURE_CREDENTIALS }}
+
+#     - name: Set AKS context
+#       run: |
+#         az aks get-credentials \
+#           --resource-group ${{ env.RG_NAME }} \
+#           --name ${{ env.AKS_NAME }} \
+#           --overwrite-existing
+
+#     - name: Create Kubernetes secrets
+#       run: |
+#         kubectl create secret generic api-secrets \
+#           --from-literal=langsmith-api-key=${{ secrets.LANGSMITH_API_KEY }} \
+#           --from-literal=azure-openai-endpoint=${{ secrets.AZURE_OPENAI_ENDPOINT }} \
+#           --from-literal=azure-openai-key=${{ secrets.AZURE_OPENAI_KEY }} \
+#           --dry-run=client -o yaml | kubectl apply -f -
+
+#     - name: Update image in deployment
+#       run: |
+#         sed -i "s|YOUR_ACR_NAME.azurecr.io|${{ env.ACR_NAME }}.azurecr.io|g" k8s/deployment.yaml
+
+#     - name: Apply Kubernetes manifests
+#       run: kubectl apply -f k8s/deployment.yaml
+
+#     - name: Update image tag
+#       run: |
+#         kubectl set image deployment/flight-price-api \
+#           flight-price-api=${{ env.ACR_NAME }}.azurecr.io/${{ env.IMAGE_NAME }}:${{ needs.build.outputs.image_tag }}
+
+#     - name: Wait for rollout
+#       run: kubectl rollout status deployment/flight-price-api --timeout=300s
+
+#     - name: Smoke test
+#       run: |
+#         echo "Waiting for LoadBalancer IP..."
+#         for i in {1..20}; do
+#           ENDPOINT=$(kubectl get service flight-price-service \
+#             -o jsonpath='{.status.loadBalancer.ingress[0].ip}' 2>/dev/null)
+#           if [ -n "$ENDPOINT" ]; then
+#             echo "Endpoint: http://$ENDPOINT"
+#             curl -f http://$ENDPOINT/health && echo "Health check passed!" && exit 0
+#           fi
+#           echo "Attempt $i: waiting..."
+#           sleep 15
+#         done
+#         echo "Smoke test failed" && exit 1
+
+#     - name: Rollback on failure
+#       if: failure()
+#       run: |
+#         echo "Deployment failed — rolling back..."
+#         kubectl rollout undo deployment/flight-price-api
+#         kubectl rollout status deployment/flight-price-api --timeout=120s
+
 name: Flight Price MLOps — CI/CD Pipeline
 
 on:
@@ -19,15 +219,16 @@ env:
   PYTHON_VERSION: '3.10'
   ACR_NAME: flightmlopsacr
   AKS_NAME: flightmlops-aks
-  RG_NAME:  flightmlops-rg
+  RG_NAME: flightmlops-rg
   IMAGE_NAME: flight-price-api
   ML_WORKSPACE: flightmlops-ws
 
 jobs:
-  # ── JOB 1: LINT & TEST ─────────────────────────────────────
+  # ── JOB 1: LINT & UNIT TESTS ───────────────────────────────
   test:
     name: Lint & Unit Tests
     runs-on: ubuntu-latest
+
     steps:
     - uses: actions/checkout@v4
 
@@ -37,30 +238,32 @@ jobs:
         python-version: ${{ env.PYTHON_VERSION }}
         cache: pip
 
-    - name: Install dev dependencies
+    - name: Install dependencies
       run: |
         pip install flake8 pytest pytest-cov
         pip install -r api/requirements.txt
         pip install scikit-learn joblib numpy pandas
 
-    - name: Lint with flake8
+    - name: Lint with flake8 (errors only)
       run: |
-        flake8 . --count --select=E9,F63,F7,F82 --show-source --statistics
-        flake8 . --count --max-complexity=10 --max-line-length=120 --statistics
+        flake8 . --count --select=E9,F63,F7,F82 \
+          --show-source --statistics
+
+    - name: Lint with flake8 (style warnings)
+      run: |
+        flake8 . --count --max-complexity=10 \
+          --max-line-length=120 --statistics
 
     - name: Run unit tests
       run: pytest tests/ -v --cov=. --cov-report=xml || echo "No tests yet"
 
-  # ── JOB 2: TRAIN ON AZURE ML ───────────────────────────────
+  # ── JOB 2: TRAIN & REGISTER MODEL ─────────────────────────
+  # Runs on every push to main, on schedule, or manual trigger
   train:
     name: Train & Register Model
     runs-on: ubuntu-latest
     needs: test
-    if: |
-      github.ref == 'refs/heads/main' &&
-      (github.event_name == 'schedule' ||
-       github.event_name == 'workflow_dispatch' ||
-       contains(github.event.head_commit.message, '[retrain]'))
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     outputs:
       model_version: ${{ steps.register.outputs.model_version }}
 
@@ -74,7 +277,9 @@ jobs:
         cache: pip
 
     - name: Install Azure ML dependencies
-      run: pip install azure-ai-ml azure-identity mlflow scikit-learn joblib numpy pandas
+      run: |
+        pip install azure-ai-ml azure-identity mlflow \
+          scikit-learn joblib numpy pandas
 
     - name: Azure login
       uses: azure/login@v1
@@ -88,15 +293,15 @@ jobs:
         echo "model_version=1" >> $GITHUB_OUTPUT
       env:
         AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
-        AZURE_RESOURCE_GROUP:  ${{ env.RG_NAME }}
-        AZURE_ML_WORKSPACE:    ${{ env.ML_WORKSPACE }}
+        AZURE_RESOURCE_GROUP: ${{ env.RG_NAME }}
+        AZURE_ML_WORKSPACE: ${{ env.ML_WORKSPACE }}
 
   # ── JOB 3: BUILD & PUSH DOCKER IMAGE ──────────────────────
   build:
     name: Build & Push Docker Image
     runs-on: ubuntu-latest
     needs: test
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     outputs:
       image_tag: ${{ steps.meta.outputs.image_tag }}
 
@@ -134,8 +339,12 @@ jobs:
   deploy:
     name: Deploy to AKS
     runs-on: ubuntu-latest
-    needs: [build]
-    if: github.ref == 'refs/heads/main'
+    needs: [train, build]
+    if: |
+      always() &&
+      github.ref == 'refs/heads/main' &&
+      github.event_name != 'pull_request' &&
+      needs.build.result == 'success'
     environment: production
 
     steps:
@@ -161,19 +370,20 @@ jobs:
           --from-literal=azure-openai-key=${{ secrets.AZURE_OPENAI_KEY }} \
           --dry-run=client -o yaml | kubectl apply -f -
 
-    - name: Update image in deployment
+    - name: Update ACR name in deployment manifest
       run: |
-        sed -i "s|YOUR_ACR_NAME.azurecr.io|${{ env.ACR_NAME }}.azurecr.io|g" k8s/deployment.yaml
+        sed -i "s|YOUR_ACR_NAME.azurecr.io|${{ env.ACR_NAME }}.azurecr.io|g" \
+          k8s/deployment.yaml
 
     - name: Apply Kubernetes manifests
       run: kubectl apply -f k8s/deployment.yaml
 
-    - name: Update image tag
+    - name: Update deployment image tag
       run: |
         kubectl set image deployment/flight-price-api \
           flight-price-api=${{ env.ACR_NAME }}.azurecr.io/${{ env.IMAGE_NAME }}:${{ needs.build.outputs.image_tag }}
 
-    - name: Wait for rollout
+    - name: Wait for rollout to complete
       run: kubectl rollout status deployment/flight-price-api --timeout=300s
 
     - name: Smoke test
@@ -184,12 +394,12 @@ jobs:
             -o jsonpath='{.status.loadBalancer.ingress[0].ip}' 2>/dev/null)
           if [ -n "$ENDPOINT" ]; then
             echo "Endpoint: http://$ENDPOINT"
-            curl -f http://$ENDPOINT/health && echo "Health check passed!" && exit 0
+            curl -f http://$ENDPOINT/health && echo "Smoke test passed!" && exit 0
           fi
-          echo "Attempt $i: waiting..."
+          echo "Attempt $i: waiting 15s..."
           sleep 15
         done
-        echo "Smoke test failed" && exit 1
+        echo "Smoke test failed — endpoint not ready" && exit 1
 
     - name: Rollback on failure
       if: failure()
